@@ -1,7 +1,12 @@
 #include <iostream>
+#include "test.h"
 
 using namespace std;
 
 int main() {
-    cout << "HELLO" << endl;
+    hello_test();
+}
+
+void hello_test() {
+    cout << "Hello World!" << endl;
 }
