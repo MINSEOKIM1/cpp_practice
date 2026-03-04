@@ -1,6 +1,7 @@
 #include <iostream>
 #include <cstddef>
 
+#define DEFAULT_CAPACITY 20
 
 /*
 First attempt...
@@ -12,9 +13,16 @@ class MyVector
 {
 private:
     T* _array;
+
+    T* _end;
     
     std::size_t _size;
     std::size_t _capacity;
+
+    /*
+    capacity 를 두 배로 만들어버리기
+    */
+    void double_capacity();
 
 public:
     MyVector();
@@ -123,25 +131,6 @@ public:
     void push_back(T&&);
 
     /*
-    Appends a new element to the end of the container. 
-    The element is constructed through std::allocator_traits::construct, 
-    which typically uses placement new to construct the element in-place 
-    at the location provided by the container. 
-
-    << but I don't know if I'm gonna use allocator? or just simple placement new...
-
-    The arguments args... are forwarded to the constructor as std::forward<Args>(args)....
-
-    If after the operation the new size() is greater than old capacity() 
-    a reallocation takes place, in which case all iterators (including the end() iterator) 
-    and all references to the elements are invalidated. 
-    
-    Otherwise only the end() iterator is invalidated.
-    */
-    template<class... Args>
-    void emplace_back(Args&&...);
-
-    /*
     Inserts elements at the specified location in the container.
 
         1) Inserts a copy of value before pos.
@@ -158,27 +147,6 @@ public:
     T* insert(T*, const T&);
     T* insert(T*, T&&);
     T* insert(T*, std::size_t, const T&);
-
-    /*
-    Inserts a new element into the container directly before pos.
-
-    The element is constructed through std::allocator_traits::construct, 
-    which typically uses placement new to construct the element in-place 
-    at a location provided by the container. 
-    However, if the required location has been occupied by an existing element, 
-    the inserted element is constructed at another location at first, 
-    and then move assigned into the required location.
-
-    The arguments args... are forwarded to the constructor as std::forward<Args>(args).... args... may directly or indirectly refer to a value in the container.
-
-    If after the operation the new size() is greater than old capacity() 
-    a reallocation takes place, in which case all iterators (including the end() iterator) 
-    and all references to the elements are invalidated. 
-    
-    Otherwise, only the iterators and references before the insertion point remain valid.
-    */
-    template<class... Args>
-    T* emplace(T*, Args&&...);
 
 
     /*
@@ -228,7 +196,6 @@ public:
     // capacity
     bool empty() const;
     std::size_t size() const;
-    std::size_t max_size() const;
     std::size_t capacity() const;
 };
 
@@ -339,4 +306,246 @@ void MyVector<T>::swap(MyVector<T>& other) {
     _array = tmp;
     _size = tmp_size;
     _capacity = tmp_capacity;
+}
+
+
+template <typename T>
+void MyVector<T>::clear() {
+    // 원래 array 삭제
+    for (std::size_t i = 0; i<_size; i++) {
+        _array[i].~T();
+    }
+
+    _size = 0;
+}
+
+template <typename T>
+void MyVector<T>::assign(std::size_t count, const T& value) {
+    // 기존에 있는 것들 없애기 ~T
+    // 필요 메모리가 더 필요하면 (count > _capacity) 추가로 할당해주기
+        // 추가로 할당할 시 기존 _array 없애주기
+    // count 만큼 value 복사 생성해주기
+}
+
+template <typename T>
+void MyVector<T>::reserve(std::size_t value) {
+    // value 가 _capacity 보다 큰지 확인
+    // 크다면 새로운 메모리 추가로 할당해주기
+    // 기존 _array 에 있던 애들 move 해주기
+    // 기존 _array wldnjwnrl
+}
+
+template <typename T>
+void MyVector<T>::shrink_to_fit() {
+    // ?? : reallocation 이 발생할 수가 있나?
+        // 메모리 fragmentation 을 줄이려고 다른 곳으로 옮긴다면 재할당 가능할 듯??
+    
+    // 일단 _end pointer 부터 + (_capacity - _size) 까지 다 메모리 free 해주면?
+    // 그리고 _capacity 를 _size 로 설정
+}
+
+template <typename T>
+T* MyVector<T>::erase(T* pos) {
+    // 현재 _array 가지고 있냐? (실제 메모리 할당되어 있는지)
+    // 일단 pos validation 부터 하고 (_array <  pos < _array + _capacity)
+    // pos.~T 해야지 ㅇㅇ pos 이 후에 있는 애들을 당겨오기 (O(n) 시간)
+    // _end 업데이트
+    // _size 업데이트
+}
+
+template <typename T>
+T* MyVector<T>::erase(T* first, T* last) {
+    // 현재 _array 가지고 있냐? (실제 메모리 할당되어 있는지)
+    // 일단 pos validation 부터 하고 (_array <  pos < _array + _capacity)
+    // [first ~ last) ~T 해도 되지 ㅇㅇ 이 후 [last, _end) 까지 당겨오기
+    // _end 업데이트
+    // _size 업데이트
+} 
+
+template <typename T>
+void MyVector<T>::push_back(const T& value) {
+    // 현재 capacity 가 0 이라면... (최초 메모리 할당)
+        // *** 최초 할당 *** 
+        // capacity 를 DEFAULT_CAPACITY 만큼 메모리 할당
+        // 그리고 _end 도 설정해주고 _array 와 같은 곳이지
+    
+    // 만약 _size == _capacity 라면...
+        // *** 새로운 할당 ***
+        // 메모리 재할당 (현재 _capacity * 2 만큼 새로이 할당해줘)
+        // 그리고 _array 에 있는 애들 전부 move 해줘 새로운 곳으로
+        // 그리고 현재 _array 메모리 해제 해주고
+        // _array 를 새로운 메모리로 설정
+
+    // 그 이 후, _end 에 푸시 T(value) 복사 생성 해주기
+    // _size 업데이트, _end 업데이트
+}
+
+template <typename T>
+void MyVector<T>::push_back(T&& value) {
+    // 현재 capacity 가 0 이라면... (최초 메모리 할당)
+        // *** 최초 할당 *** 
+        // capacity 를 DEFAULT_CAPACITY 만큼 메모리 할당
+        // 그리고 _end 도 설정해주고 _array 와 같은 곳이지
+    
+    // 만약 _size == _capacity 라면...
+        // *** 새로운 할당 ***
+        // 메모리 재할당 (현재 _capacity * 2 만큼 새로이 할당해줘)
+        // 그리고 _array 에 있는 애들 전부 move 해줘 새로운 곳으로
+        // 그리고 현재 _array 메모리 해제 해주고
+        // _array 를 새로운 메모리로 설정
+
+    // 그 이 후, _end 에 푸시 T(std::move(value)) 이동 생성 해주기
+    // _size 업데이트, _end 업데이트
+}
+
+template <typename T>
+T* MyVector<T>::insert(T* pos, const T& value) {
+    // _array 있긴하냐?
+    // pos validation 부터 하고 (_array < pos < _array + _capacity)
+
+    // 만약 _size == _capacity 라면...
+        // *** 새로운 할당 ***
+        // 메모리 재할당 (현재 _capacity * 2 만큼 새로이 할당해줘)
+        // 그리고 _array 에 있는 애들 전부 move 해줘 새로운 곳으로
+        // 그리고 현재 _array 메모리 해제 해주고
+        // _array 를 새로운 메모리로 설정
+
+    // [pos, end) 한 칸 뒤로 전부 다 옮기기 
+    // pos 에 value 복사 생성
+    // _size 업데이트, _end 업데이트
+}
+
+template <typename T>
+T* MyVector<T>::insert(T* pos, T&& value) {
+    // _array 있긴하냐?
+    // pos validation 부터 하고 (_array < pos < _array + _capacity)
+
+    // 만약 _size == _capacity 라면...
+        // *** 새로운 할당 ***
+        // 메모리 재할당 (현재 _capacity * 2 만큼 새로이 할당해줘)
+        // 그리고 _array 에 있는 애들 전부 move 해줘 새로운 곳으로
+        // 그리고 현재 _array 메모리 해제 해주고
+        // _array 를 새로운 메모리로 설정
+
+    // [pos, end) 한 칸 뒤로 전부 다 옮기기 
+    // pos 에 std::move(value) 이동 생성
+    // _size 업데이트, _end 업데이트
+}
+
+template <typename T>
+T* MyVector<T>::insert(T* pos, std::size_t count, const T& value) {
+    // _array 있긴하냐?
+    // pos validation 부터 하고 (_array < pos < _array + _capacity)
+
+    // 만약 _size + count > _capacity 라면...
+        // *** 새로운 할당 ***
+        // 메모리 재할당 (현재 (_size + count) * 2 만큼 새로이 할당해줘)
+        // 그리고 _array 에 있는 애들 전부 move 해줘 새로운 곳으로
+        // 그리고 현재 _array 메모리 해제 해주고
+        // _array 를 새로운 메모리로 설정
+
+    // [pos, end) 한 칸 뒤로 전부 다 옮기기 
+    // pos 에 value 복사 생성
+    // _size 업데이트, _end 업데이트
+}
+
+template <typename T>
+void MyVector<T>::resize(std::size_t count) {
+
+
+    // count 가 같으면 아무 것도 안 함
+
+    // count < _size : 그러면 그 뒤에 전부 삭제 해버리기 (~T)
+        
+    // count > _size : 
+        // count > _capacity 라면
+            // *** 새로운 할당 ***
+            // 메모리 재할당 (현재 count * 2 만큼 새로이 할당해줘)
+            // 그리고 _array 에 있는 애들 전부 move 해줘 새로운 곳으로
+            // 그리고 현재 _array 메모리 해제 해주고
+            // _array 를 새로운 메모리로 설정
+
+        // 기본적인 end 뒤에 T() 카피들 추가
+
+    // _size, _end 업데이트
+}
+
+template <typename T>
+void MyVector<T>::resize(std::size_t count, const T& value) {
+
+
+    // count 가 같으면 아무 것도 안 함
+
+    // count < _size : 그러면 그 뒤에 전부 삭제 해버리기 (~T)
+        
+    // count > _size : 
+        // count > _capacity 라면
+            // *** 새로운 할당 ***
+            // 메모리 재할당 (현재 count * 2 만큼 새로이 할당해줘)
+            // 그리고 _array 에 있는 애들 전부 move 해줘 새로운 곳으로
+            // 그리고 현재 _array 메모리 해제 해주고
+            // _array 를 새로운 메모리로 설정
+
+        // 기본적인 end 뒤에 value 복사 생성 싹 다 해버려
+
+    // _size, _end 업데이트
+}
+
+template <typename T>
+void MyVector<T>::pop_back() {
+    // 만약 empty 라면... 
+        // 원래는 UB 인데 저는 그냥 아무 것도 안하겠습니다.
+    
+    // _end - 1 에 있는 애 삭제
+    // _size 업데이트, _end 업데이트
+}
+
+template <typename T>
+const T& MyVector<T>::at(std::size_t pos) const {
+    // pos validation 이 후 가져와 _array 에서
+}
+
+template <typename T>
+const T& MyVector<T>::operator[](std::size_t pos) const {
+    // pos validation 이 후 가져와 _array 에서
+}
+
+template <typename T>
+const T& MyVector<T>::front() const {
+    // 제일 처음 (_array에 있는 애 가져와)
+}
+
+template <typename T>
+const T& MyVector<T>::back() const {
+    // _end - 1 에 있는애 줘
+}
+
+template <typename T>
+const T* MyVector<T>::data() const {
+    // _array 넘겨
+}
+
+template <typename T>
+const T* MyVector<T>::begin() const {
+    // _array 넘기기
+}
+
+template <typename T>
+const T* MyVector<T>::end() const {
+    // _end
+}
+
+template <typename T>
+bool MyVector<T>::empty() const {
+    // 비어 있는지 확인
+}
+
+template <typename T>
+std::size_t MyVector<T>::size() const {
+    // _size
+}
+
+template <typename T>
+std::size_t MyVector<T>::capacity() const {
+    // _capacity
 }
