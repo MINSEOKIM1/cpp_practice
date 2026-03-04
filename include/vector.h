@@ -328,5 +328,15 @@ MyVector<T>& MyVector<T>::operator=(MyVector<T>&& other) {
 
 template <typename T>
 void MyVector<T>::swap(MyVector<T>& other) {
+    T* tmp = other._array;
+    std::size_t tmp_size = other._size;
+    std::size_t tmp_capacity = other._capacity;
 
+    other._array = _array;
+    other._size = _size;
+    other._capacity = _capacity;
+
+    _array = tmp;
+    _size = tmp_size;
+    _capacity = tmp_capacity;
 }
