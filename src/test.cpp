@@ -1,5 +1,5 @@
 #include <iostream>
-
+#include "vector.h"
 
 using namespace std;
 
@@ -37,13 +37,5 @@ public:
     }
 };
 int main() {
-    
-    Test a;
-    Test b = a;
-
-    a.n = 5;
-    Test c = move(a);
-
-    cout << a.n << endl;
-    cout << c.n << endl;
+    vector_test();
 }

@@ -1,2 +1,2 @@
-build/test.o: src/test.cpp include/test.h
-include/test.h:
+build/test.o: src/test.cpp include/vector.h
+include/vector.h:

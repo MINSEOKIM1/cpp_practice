@@ -1,6 +1,5 @@
 #include <iostream>
-
-using namespace std;
+#include <cstddef>
 
 
 /*
@@ -12,10 +11,10 @@ template <typename T>
 class MyVector 
 {
 private:
-    T* array;
+    T* _array;
     
-    size_t size;
-    size_t capacity;
+    std::size_t _size;
+    std::size_t _capacity;
 
 public:
     MyVector();
@@ -67,7 +66,7 @@ public:
     /*
     Replaces the contents with count copies of value value.
     */
-    void assign(size_t, const T&);
+    void assign(std::size_t, const T&);
 
     /*
     Increase the capacity of the vector 
@@ -77,7 +76,7 @@ public:
     If new_cap is greater than the current capacity(), 
     new storage is allocated, otherwise the function does nothing.
     */
-    void reserve(size_t);
+    void reserve(std::size_t);
 
     /*
     Requests the removal of unused capacity.
@@ -158,7 +157,7 @@ public:
     */
     T* insert(T*, const T&);
     T* insert(T*, T&&);
-    T* insert(T*, size_t, const T&);
+    T* insert(T*, std::size_t, const T&);
 
     /*
     Inserts a new element into the container directly before pos.
@@ -191,8 +190,8 @@ public:
         1) Additional copies of T()(until C++11)default-inserted elements(since C++11) are appended.
         2) Additional copies of value are appended.
     */
-    void resize(size_t);
-    void resize(size_t, const T&);
+    void resize(std::size_t);
+    void resize(std::size_t, const T&);
 
 
     /*
@@ -214,8 +213,8 @@ public:
 
     
     // Element Access!
-    const T& at(size_t) const;
-    const T& operator[](size_t) const;
+    const T& at(std::size_t) const;
+    const T& operator[](std::size_t) const;
     const T& front() const;
     const T& back() const;
     const T* data() const;
@@ -228,85 +227,106 @@ public:
 
     // capacity
     bool empty() const;
-    size_t size() const;
-    size_t max_size() const;
-    size_t capacity() const;
+    std::size_t size() const;
+    std::size_t max_size() const;
+    std::size_t capacity() const;
 };
+
+void vector_test();
 
 template <typename T>
 MyVector<T>::MyVector() {
-    array = nullptr;
-    size = 0; 
-    capacity = 0;
+    _array = nullptr;
+    _size = 0; 
+    _capacity = 0;
 }
 
 template <typename T>
 MyVector<T>::~MyVector() {
-    if (capacity > 0) {
-        for (int i = 0; i<capacity; i++) array[i].~T();
-        ::operator delete(array);
-        size = 0;
-        capacity = 0;
+    if (_capacity > 0) {
+        for (std::size_t i = 0; i<_size; i++) _array[i].~T();
+        ::operator delete(_array);
+        _size = 0;
+        _capacity = 0;
     }
 }
 
 template <typename T>
-MyVector<T>::MyVector(const MyVector& other) {
+MyVector<T>::MyVector(const MyVector<T>& other) {
     // 메모리 할당
-    T* new_array = static_cast<T*>(::operator new(sizeof(T) * other.capacity));
+    T* new_array = static_cast<T*>(::operator new(sizeof(T) * other._capacity));
 
-    for (int i = 0; i<other.size; i++) {
+    for (std::size_t i = 0; i<other._size; i++) {
         // 각 원소마다 복사 생성자 호출
-        new (new_array + i) T(other.array[i]); 
+        new (new_array + i) T(other._array[i]); 
     }
 
-    array = new_array;
-    size = other.array;
-    capacity = other.capacity;
+    _array = new_array;
+    _size = other._size;
+    _capacity = other._capacity;
 }
 
 template <typename T>
-MyVector<T>::MyVector(MyVector&& other) {
+MyVector<T>::MyVector(MyVector<T>&& other) {
     // 그냥 other 의 array 포인터 가져오기
-    array = other.array;
-    other.array = nullptr;
+    _array = other._array;
+    other._array = nullptr;
 
-    size = other.array;
-    capacity = other.capacity;
+    _size = other._size;
+    _capacity = other._capacity;
 
-    other.size = 0;
-    other.capacity = 0;
+    other._size = 0;
+    other._capacity = 0;
 }
 
 template <typename T>
-MyVector<T>& MyVector<T>::operator=(const MyVector& other) {
+MyVector<T>& MyVector<T>::operator=(const MyVector<T>& other) {
     // 메모리 할당
-    T* new_array = static_cast<T*>(::operator new(sizeof(T) * other.capacity));
+    T* new_array = static_cast<T*>(::operator new(sizeof(T) * other._capacity));
 
     // 새로운 array 에 생성자 ㄱㄱ
-    for (int i = 0; i<other.size; i++) {
-        new (new_array + i) T(other.array[i]); 
+    for (std::size_t i = 0; i<other._size; i++) {
+        new (new_array + i) T(other._array[i]); 
     }
 
     // 원래 array 삭제
-    for (int i = 0; i<size; i++) {
-        array[i].~T();
+    for (std::size_t i = 0; i<_size; i++) {
+        _array[i].~T();
     }
 
-    ::operator delete(array);
+    ::operator delete(_array);
 
-    array = new_array;
-    size = other.array;
-    capacity = other.capacity;
+    _array = new_array;
+    _size = other._size;
+    _capacity = other._capacity;
+
+    return *this;
 }
 
 template <typename T>
-MyVector<T>& MyVector<T>::operator=(MyVector&& other) {
-    array = other.array;
-    size = other.size;
-    capacity = other.capaicty;
+MyVector<T>& MyVector<T>::operator=(MyVector<T>&& other) {
+    // 본인에게 본인
+    if (this == &other) return *this;
+    
+    // 원래 array 삭제
+    for (std::size_t i = 0; i<_size; i++) {
+        _array[i].~T();
+    }
 
-    other.array = nullptr;
-    other.size = 0;
-    other.capacity = 0;
+    ::operator delete(_array);
+
+    _array = other._array;
+    _size = other._size;
+    _capacity = other._capacity;
+
+    other._array = nullptr;
+    other._size = 0;
+    other._capacity = 0;
+
+    return *this;
+}
+
+template <typename T>
+void MyVector<T>::swap(MyVector<T>& other) {
+
 }
