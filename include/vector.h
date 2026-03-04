@@ -13,15 +13,13 @@ class MyVector
 {
 private:
     T* array;
-    T* start;
+    
     size_t size;
     size_t capacity;
 
 public:
     MyVector();
-
     ~MyVector();
-
     MyVector(const MyVector&);
 
     /*
@@ -110,8 +108,8 @@ public:
     if first == last: erasing an empty range is a no-op.
     */
 
-    iterator erase(iterator);
-    iterator erase(iterator, iterator);
+    T* erase(T*);
+    T* erase(T*, T*);
 
     /*
     Appends a copy of value to the end of the container.
@@ -158,9 +156,9 @@ public:
             T is not MoveAssignable.
         3) Inserts count copies of the value before pos.
     */
-    iterator insert(iterator, const T&);
-    iterator insert(iterator, T&&);
-    iterator insert(iterator, size_t, const T&);
+    T* insert(T*, const T&);
+    T* insert(T*, T&&);
+    T* insert(T*, size_t, const T&);
 
     /*
     Inserts a new element into the container directly before pos.
@@ -181,7 +179,7 @@ public:
     Otherwise, only the iterators and references before the insertion point remain valid.
     */
     template<class... Args>
-    iterator emplace(iterator, Args&&...);
+    T* emplace(T*, Args&&...);
 
 
     /*
@@ -223,10 +221,10 @@ public:
     const T* data() const;
 
     // iterators!
-    const iterator begin() const;
-    const iterator end() const;
-    const reverse_iterator<iterator> rbegin() const;
-    const reverse_iterator<iterator> rend() const;
+    const T* begin() const;
+    const T* end() const;
+    // const reverse_iterator<iterator> rbegin() const;
+    // const reverse_iterator<iterator> rend() const;
 
     // capacity
     bool empty() const;
@@ -234,3 +232,81 @@ public:
     size_t max_size() const;
     size_t capacity() const;
 };
+
+template <typename T>
+MyVector<T>::MyVector() {
+    array = nullptr;
+    size = 0; 
+    capacity = 0;
+}
+
+template <typename T>
+MyVector<T>::~MyVector() {
+    if (capacity > 0) {
+        for (int i = 0; i<capacity; i++) array[i].~T();
+        ::operator delete(array);
+        size = 0;
+        capacity = 0;
+    }
+}
+
+template <typename T>
+MyVector<T>::MyVector(const MyVector& other) {
+    // 메모리 할당
+    T* new_array = static_cast<T*>(::operator new(sizeof(T) * other.capacity));
+
+    for (int i = 0; i<other.size; i++) {
+        // 각 원소마다 복사 생성자 호출
+        new (new_array + i) T(other.array[i]); 
+    }
+
+    array = new_array;
+    size = other.array;
+    capacity = other.capacity;
+}
+
+template <typename T>
+MyVector<T>::MyVector(MyVector&& other) {
+    // 그냥 other 의 array 포인터 가져오기
+    array = other.array;
+    other.array = nullptr;
+
+    size = other.array;
+    capacity = other.capacity;
+
+    other.size = 0;
+    other.capacity = 0;
+}
+
+template <typename T>
+MyVector<T>& MyVector<T>::operator=(const MyVector& other) {
+    // 메모리 할당
+    T* new_array = static_cast<T*>(::operator new(sizeof(T) * other.capacity));
+
+    // 새로운 array 에 생성자 ㄱㄱ
+    for (int i = 0; i<other.size; i++) {
+        new (new_array + i) T(other.array[i]); 
+    }
+
+    // 원래 array 삭제
+    for (int i = 0; i<size; i++) {
+        array[i].~T();
+    }
+
+    ::operator delete(array);
+
+    array = new_array;
+    size = other.array;
+    capacity = other.capacity;
+}
+
+template <typename T>
+MyVector<T>& MyVector<T>::operator=(MyVector&& other) {
+    array = other.array;
+    size = other.size;
+    capacity = other.capaicty;
+
+    other.array = nullptr;
+    other.size = 0;
+    other.capacity = 0;
+}
