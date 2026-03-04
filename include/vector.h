@@ -1,4 +1,5 @@
 #include <iostream>
+#include <utility>
 #include <cstddef>
 
 #define DEFAULT_CAPACITY 20
@@ -20,9 +21,16 @@ private:
     std::size_t _capacity;
 
     /*
-    capacity 를 두 배로 만들어버리기
+    reallocation,
     */
-    void double_capacity();
+    void reallocate(std::size_t);
+
+    /*
+    memory 할당이 되어 있긴 하냐
+    */
+    bool is_allocated();
+
+
 
 public:
     MyVector();
@@ -202,8 +210,38 @@ public:
 void vector_test();
 
 template <typename T>
+void MyVector<T>::reallocate(std::size_t new_capacity) {
+    T* new_array = static_cast<T*>(::operator new(sizeof(T) * new_capacity));
+
+    // 할당이 되어 있었다면
+    if (_capacity != 0) {
+        for (std::size_t i = 0; i<_size; i++) {
+            // 모든 애들 move (move 구현되어 있음을 가정)
+            new (new_array + i) T(std::move(_array[i]));
+        }
+    }
+
+    for (std::size_t i = 0; i<_size; i++) {
+        // 모든 애들 move (move 구현되어 있음을 가정)
+        _array[i].~T();
+    }       
+
+    ::operator delete (_array);
+
+    _array = new_array;
+    _end = _array + _size;
+    _capacity = new_capacity;
+}
+
+template <typename T>
+bool MyVector<T>::is_allocated() {
+    return _capacity != 0;
+}
+
+template <typename T>
 MyVector<T>::MyVector() {
     _array = nullptr;
+    _end = nullptr;
     _size = 0; 
     _capacity = 0;
 }
@@ -230,6 +268,7 @@ MyVector<T>::MyVector(const MyVector<T>& other) {
 
     _array = new_array;
     _size = other._size;
+    _end = new_array + _size;
     _capacity = other._capacity;
 }
 
@@ -237,7 +276,9 @@ template <typename T>
 MyVector<T>::MyVector(MyVector<T>&& other) {
     // 그냥 other 의 array 포인터 가져오기
     _array = other._array;
+    _end = other._end;
     other._array = nullptr;
+    other._end = nullptr;
 
     _size = other._size;
     _capacity = other._capacity;
@@ -265,6 +306,7 @@ MyVector<T>& MyVector<T>::operator=(const MyVector<T>& other) {
 
     _array = new_array;
     _size = other._size;
+    _end = _array + _size;
     _capacity = other._capacity;
 
     return *this;
@@ -284,9 +326,11 @@ MyVector<T>& MyVector<T>::operator=(MyVector<T>&& other) {
 
     _array = other._array;
     _size = other._size;
+    _end = other._end;
     _capacity = other._capacity;
 
     other._array = nullptr;
+    other._end = nullptr;
     other._size = 0;
     other._capacity = 0;
 
@@ -298,14 +342,17 @@ void MyVector<T>::swap(MyVector<T>& other) {
     T* tmp = other._array;
     std::size_t tmp_size = other._size;
     std::size_t tmp_capacity = other._capacity;
+    T* tmp_end = other._end;
 
     other._array = _array;
     other._size = _size;
     other._capacity = _capacity;
+    other._end = _end;
 
     _array = tmp;
     _size = tmp_size;
     _capacity = tmp_capacity;
+    _end = tmp_end;
 }
 
 
@@ -317,14 +364,31 @@ void MyVector<T>::clear() {
     }
 
     _size = 0;
+    _end = _array;
 }
 
 template <typename T>
 void MyVector<T>::assign(std::size_t count, const T& value) {
-    // 기존에 있는 것들 없애기 ~T
     // 필요 메모리가 더 필요하면 (count > _capacity) 추가로 할당해주기
-        // 추가로 할당할 시 기존 _array 없애주기
+        
+    // 기존에 있는 것들 없애기 ~T
     // count 만큼 value 복사 생성해주기
+
+
+    if (count > _capacity) {
+        reallocate(count < _capacity * 2 ? _capacity * 2 : count * 2);
+    }
+
+    for (std::size_t i = 0; i<_size; i++) {
+        _array[i].~T();
+    }
+
+    for (std::size_t i = 0; i<count; i++) {
+        new (_array + i) T(value);
+    }
+
+    _size = count;
+    _end = _array + count;
 }
 
 template <typename T>
@@ -333,24 +397,44 @@ void MyVector<T>::reserve(std::size_t value) {
     // 크다면 새로운 메모리 추가로 할당해주기
     // 기존 _array 에 있던 애들 move 해주기
     // 기존 _array wldnjwnrl
+
+    if (value <= _capacity) return;
+
+    reallocate(value * 2);
 }
 
 template <typename T>
 void MyVector<T>::shrink_to_fit() {
-    // ?? : reallocation 이 발생할 수가 있나?
-        // 메모리 fragmentation 을 줄이려고 다른 곳으로 옮긴다면 재할당 가능할 듯??
-    
     // 일단 _end pointer 부터 + (_capacity - _size) 까지 다 메모리 free 해주면?
     // 그리고 _capacity 를 _size 로 설정
+
+    reallocate(_size);
 }
 
 template <typename T>
 T* MyVector<T>::erase(T* pos) {
     // 현재 _array 가지고 있냐? (실제 메모리 할당되어 있는지)
-    // 일단 pos validation 부터 하고 (_array <  pos < _array + _capacity)
+    // 일단 pos validation 부터 하고 (_array <=  pos <= _array + _size)
     // pos.~T 해야지 ㅇㅇ pos 이 후에 있는 애들을 당겨오기 (O(n) 시간)
     // _end 업데이트
     // _size 업데이트
+
+
+    if (!is_allocated()) return nullptr;
+
+    // pos validation
+    if (pos < _array || pos >= _array + _size) return nullptr;
+
+    pos->~T();
+
+    for (T* ptr = pos + 1; ptr < _array + _size; ptr++) {
+        *(ptr - 1) = *ptr;
+    }
+
+    _end = _end - 1;
+    _size = _size - 1;
+
+    return pos;
 }
 
 template <typename T>
@@ -360,6 +444,26 @@ T* MyVector<T>::erase(T* first, T* last) {
     // [first ~ last) ~T 해도 되지 ㅇㅇ 이 후 [last, _end) 까지 당겨오기
     // _end 업데이트
     // _size 업데이트
+
+    if (!is_allocated()) return nullptr;
+
+    // pos validation
+    if (first < _array || first >= _array + _size) return nullptr;
+    if (last < _array || last >= _array + _size) return nullptr;
+
+    for (T* ptr = first; ptr < last; ptr++) {
+        ptr->~T();
+    }
+
+    std::size_t offset = (last - first);
+    for (T* ptr = last; ptr < _array + _size; ptr++) {
+        *(ptr - offset) = *ptr;
+    }
+
+    _end = _end - offset;
+    _size = _size - offset;
+
+    return first;
 } 
 
 template <typename T>
@@ -378,6 +482,16 @@ void MyVector<T>::push_back(const T& value) {
 
     // 그 이 후, _end 에 푸시 T(value) 복사 생성 해주기
     // _size 업데이트, _end 업데이트
+
+    if (!is_allocated()) 
+        reallocate(DEFAULT_CAPACITY);
+
+    if (_size == _capacity)
+        reallocate(_capacity * 2);
+    
+    new (_end) T(value);
+    _end = _end + 1;
+    _size = _size + 1; 
 }
 
 template <typename T>
@@ -396,6 +510,16 @@ void MyVector<T>::push_back(T&& value) {
 
     // 그 이 후, _end 에 푸시 T(std::move(value)) 이동 생성 해주기
     // _size 업데이트, _end 업데이트
+
+    if (!is_allocated()) 
+        reallocate(DEFAULT_CAPACITY);
+
+    if (_size == _capacity)
+        reallocate(_capacity * 2);
+    
+    new (_end) T(std::move(value));
+    _end = _end + 1;
+    _size = _size + 1; 
 }
 
 template <typename T>
@@ -413,6 +537,27 @@ T* MyVector<T>::insert(T* pos, const T& value) {
     // [pos, end) 한 칸 뒤로 전부 다 옮기기 
     // pos 에 value 복사 생성
     // _size 업데이트, _end 업데이트
+
+    if (!is_allocated()) return nullptr;
+    if (pos < _array || pos > _end) return nullptr;
+
+    std::size_t pos_t = pos - _array;
+    if (_size == _capacity) {
+        reallocate(_capacity * 2);
+    }
+
+    pos = _array + pos_t;
+
+    for (T* ptr = _end - 1; ptr >= pos; ptr--) {
+        *(ptr + 1) = *ptr;
+    }
+
+    new (pos) T(value);
+
+    _size = _size + 1;
+    _end = _end + 1;
+
+    return pos;
 }
 
 template <typename T>
@@ -430,6 +575,25 @@ T* MyVector<T>::insert(T* pos, T&& value) {
     // [pos, end) 한 칸 뒤로 전부 다 옮기기 
     // pos 에 std::move(value) 이동 생성
     // _size 업데이트, _end 업데이트
+    if (!is_allocated()) return nullptr;
+    if (pos < _array || pos > _end) return nullptr;
+
+    std::size_t pos_t = pos - _array;
+    if (_size == _capacity) {
+        reallocate(_capacity * 2);
+    }
+
+    pos = _array + pos_t;
+    for (T* ptr = _end - 1; ptr >= pos; ptr--) {
+        *(ptr + 1) = *ptr;
+    }
+
+    new (pos) T(std::move(value));
+
+    _size = _size + 1;
+    _end = _end + 1;
+
+    return pos;
 }
 
 template <typename T>
@@ -447,12 +611,29 @@ T* MyVector<T>::insert(T* pos, std::size_t count, const T& value) {
     // [pos, end) 한 칸 뒤로 전부 다 옮기기 
     // pos 에 value 복사 생성
     // _size 업데이트, _end 업데이트
+    if (!is_allocated()) return;
+    if (pos < _array || pos > _end) return;
+
+    std::size_t pos_t = pos - _array;
+
+    if (_size + count > _capacity) reallocate((_size + count) * 2);
+    pos = _array + pos_t;
+    _end = _end + count;
+    for (T* ptr = _end - count; ptr >= pos; ptr--) {
+        *(ptr + count) = *ptr;
+    }
+
+    for (std::size_t i = 0; i < count; i++) {
+        new (pos + i) T(value);
+    }
+    
+    _size = _size + count;
+
+    return pos;
 }
 
 template <typename T>
 void MyVector<T>::resize(std::size_t count) {
-
-
     // count 가 같으면 아무 것도 안 함
 
     // count < _size : 그러면 그 뒤에 전부 삭제 해버리기 (~T)
@@ -468,12 +649,25 @@ void MyVector<T>::resize(std::size_t count) {
         // 기본적인 end 뒤에 T() 카피들 추가
 
     // _size, _end 업데이트
+
+    if (count == _size) return;
+    else if (count < _size) {
+        for (std::size_t i = count; i < _size; i++) {
+            _array[i].~T();
+        }
+    }
+    else if (count > _size) {
+        if (count > _capacity) reallocate(count * 2);
+        for (std::size_t i = _size; i < count; i++) {
+            new (_array + i) T();
+        }    
+    }
+    _size = count;
+    return;
 }
 
 template <typename T>
 void MyVector<T>::resize(std::size_t count, const T& value) {
-
-
     // count 가 같으면 아무 것도 안 함
 
     // count < _size : 그러면 그 뒤에 전부 삭제 해버리기 (~T)
@@ -489,6 +683,22 @@ void MyVector<T>::resize(std::size_t count, const T& value) {
         // 기본적인 end 뒤에 value 복사 생성 싹 다 해버려
 
     // _size, _end 업데이트
+
+    if (count == _size) return;
+    else if (count < _size) {
+        for (std::size_t i = count; i < _size; i++) {
+            _array[i].~T();
+        }
+    }
+    else if (count > _size) {
+        if (count > _capacity) reallocate(count * 2);
+        for (std::size_t i = _size; i < count; i++) {
+            new (_array + i) T(value);
+        }    
+    }
+    _size = count;
+    _end = _array + _size;
+    return;
 }
 
 template <typename T>
@@ -498,54 +708,74 @@ void MyVector<T>::pop_back() {
     
     // _end - 1 에 있는 애 삭제
     // _size 업데이트, _end 업데이트
+
+    if (empty()) return;
+    (_end - 1)->~T();
+
+    _size = _size - 1;
+    _end = _end - 1;
 }
 
 template <typename T>
 const T& MyVector<T>::at(std::size_t pos) const {
     // pos validation 이 후 가져와 _array 에서
+    if (pos < 0 || pos >= _size) return NULL;
+    return _array[pos];
 }
 
 template <typename T>
 const T& MyVector<T>::operator[](std::size_t pos) const {
     // pos validation 이 후 가져와 _array 에서
+    if (pos < 0 || pos >= _size) return NULL;
+    return _array[pos];
 }
 
 template <typename T>
 const T& MyVector<T>::front() const {
     // 제일 처음 (_array에 있는 애 가져와)
+    if (empty()) return NULL;
+    return _array[0];
 }
 
 template <typename T>
 const T& MyVector<T>::back() const {
     // _end - 1 에 있는애 줘
+    if (empty()) return NULL;
+    return _array[_size - 1];
 }
 
 template <typename T>
 const T* MyVector<T>::data() const {
     // _array 넘겨
+    return _array;
 }
 
 template <typename T>
 const T* MyVector<T>::begin() const {
     // _array 넘기기
+    return _array;
 }
 
 template <typename T>
 const T* MyVector<T>::end() const {
     // _end
+    return _end;
 }
 
 template <typename T>
 bool MyVector<T>::empty() const {
     // 비어 있는지 확인
+    return _size == 0;
 }
 
 template <typename T>
 std::size_t MyVector<T>::size() const {
     // _size
+    return _size;
 }
 
 template <typename T>
 std::size_t MyVector<T>::capacity() const {
     // _capacity
+    return _capacity;
 }
