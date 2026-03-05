@@ -1,5 +1,6 @@
 #include <iostream>
 #include "vector.h"
+#include "unordered_map.h"
 
 using namespace std;
 
@@ -36,6 +37,3 @@ public:
         delete[] array;
     }
 };
-int main() {
-    vector_test();
-}

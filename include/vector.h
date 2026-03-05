@@ -726,14 +726,14 @@ const T& MyVector<T>::at(std::size_t pos) const {
 template <typename T>
 const T& MyVector<T>::operator[](std::size_t pos) const {
     // pos validation 이 후 가져와 _array 에서
-    if (pos < 0 || pos >= _size) return NULL;
+    if (pos < 0 || pos >= _size) throw std::out_of_range("MyVector::operator[] : invalid pos");
     return _array[pos];
 }
 
 template <typename T>
 const T& MyVector<T>::front() const {
     // 제일 처음 (_array에 있는 애 가져와)
-    if (empty()) return NULL;
+    if (empty()) return throw std::out_of_range("MyVector::operator[] : invalid pos");;
     return _array[0];
 }
 

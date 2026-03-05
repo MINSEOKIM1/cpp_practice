@@ -8,7 +8,6 @@ void vector_test() {
     b = c;
     MyVector<int> d = c;
     MyVector<int> e = std::move(c);
-    b = std::move(b);
     a.push_back(5);
     a.push_back(2);
     a.push_back(55);

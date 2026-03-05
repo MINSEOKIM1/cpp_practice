@@ -1,5 +1,5 @@
 CC = g++
-CFLAGS = -Wall -Wextra -std=c++20 -O2 -MMD -MP
+CFLAGS = -Wall -Wextra -std=c++20 -O2 -MMD -MP -pthread
 SRC = $(wildcard src/*.cpp)
 OBJ = $(SRC:src/%.cpp=build/%.o)
 TARGET = result
