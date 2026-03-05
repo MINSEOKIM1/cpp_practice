@@ -5,9 +5,8 @@
 #include <cstdio>
 #include <random>
 
-#include "vector.h"
-#include "unordered_map.h"
-#include "character.h"
+
+#include "alive_container.h"
 
 using namespace std;
 
@@ -33,18 +32,22 @@ void googoodan(int n, bool detach) {
 
 
 
+struct WorkerArgs {
+    Character* self;
+    Character* const* all;
+    std::size_t total;
+};
+
 void* client_worker(void* args) {
-    Character* my_character = *((Character **)args);
-
-    // characters 배열 내의 index 로 character 의 index 가 되어있음을 가정함.
-    // 이게 아니라면 큰일;;
-    Character** characters = ((Character **)args - my_character->get_index());
-
+    WorkerArgs* ctx = static_cast<WorkerArgs*>(args);
+    Character* my_character = ctx->self;
+    Character* const* characters = ctx->all;
+    std::size_t total = ctx->total;
 
     random_device rd;
     mt19937 gen(rd());
 
-    uniform_int_distribution<int> dis(0, 99);
+    uniform_int_distribution<int> dis(0, static_cast<int>(total - 1));
     uniform_int_distribution<int> dmg_dis(1, 15);
     
     int random = -1;
@@ -123,6 +126,7 @@ int main() {
     printf("==================\n");
 
     MyVector<Character*> characters;
+    AliveContainer alive_container;
 
     random_device rd;
     mt19937 gen(rd());
@@ -132,20 +136,23 @@ int main() {
     // random 하게 생성하여 myvector 에 넣어주자
     for (int i = 0; i < 100; i++) {
         int random = dis(gen);
+        Character* c = nullptr;
         switch (random){
             case 0:
-                characters.push_back((Character*) (new Warrior(100, i)));
+                c = (Character*) (new Warrior(100, i));
                 break;
             case 1:
-                characters.push_back((Character*) (new Mage(100, i)));
+                c = (Character*) (new Mage(100, i));
                 break;
             case 2:
-                characters.push_back((Character*) (new Archer(100, i)));
+                c = (Character*) (new Archer(100, i));
                 break;
             default:
-                characters.push_back((Character*) (new Character(100, i)));
+                c = (Character*) (new Character(100, i));
                 break;
         }
+        characters.push_back(c);
+        alive_container.add(c);
     }
 
     // 고유 스킬 사용시키기
@@ -157,31 +164,52 @@ int main() {
     printf("Quest 1-4. Turn-based battle system with multi-threading\n");
     printf("==================\n");
 
+    // TODO: MyVector, MyUM 활용 -> 현재 살아있는 캐릭터들 목록 확인할 수 있는 클래스 구현
+    // TODO: client_worker 도 main thread loop 도 그렇게 바꾸자 위 클래스를 사용하도록
+    // 현재는 그냥 MyVector 만 되어 있고 죽은 애들, 살아있는 애들 전부 다 있음
+        // 문제 : 매번 100개의 스레드 생성, 100개의 전부 확인? 그건 굉장히 낭비
+
     int turn = 1;
-    pthread_t battle_threads[100];
     while(true) {
         printf("==================\n");
         printf("turn %d start!\n", turn);
         printf("==================\n");
 
-        for (int i = 0; i < 100; i++) {
-            pthread_create(&battle_threads[i], nullptr, client_worker, (void*)(&characters[i]));
+        std::size_t alive_count = alive_container.size();
+        if (alive_count <= 1) break;
+
+        pthread_t battle_threads[alive_count];
+        WorkerArgs args[alive_count];
+
+        Character* const* all_chars = characters.data();
+        const MyVector<Character*>& alive_list = alive_container.alive();
+
+        for (std::size_t i = 0; i < alive_count; i++) {
+            args[i].self = alive_list[i];
+            args[i].all = all_chars;
+            args[i].total = characters.size();
+            pthread_create(&battle_threads[i], nullptr, client_worker, (void*)(&args[i]));
         }
 
-        for (int i = 0; i < 100; i++) {
+        for (std::size_t i = 0; i < alive_count; i++) {
             pthread_join(battle_threads[i], nullptr);
         }
+    
+        std::size_t i = 0;
 
-        int alive = 0;
-        for (int i = 0; i < 100; i++) {
-            if (characters[i]->isAlive()) {
-                alive = alive + 1;
-                printf("%s alive!\n", characters[i]->get_name().c_str());
+        // TODO: Iterator 구현 시 더 쉽게 될 듯
+        while (i < alive_container.size()) {
+            Character* c = alive_container.alive()[i];
+            if (!c->isAlive()) {
+                alive_container.remove(c);
+                continue;
             }
+            printf("%s alive!\n", c->get_name().c_str());
+            i++;
         }
 
         turn++;
 
-        if (alive <= 1) break;
+        if (alive_container.size() <= 1) break;
     }
 }

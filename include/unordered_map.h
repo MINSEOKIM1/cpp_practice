@@ -395,14 +395,54 @@ const T& MyUM<Key, T>::at(const Key& key) const {
 
 template <typename Key, typename T>
 T& MyUM<Key, T>::operator[](const Key& key) {
-    // at 쓰기;
-    return at(key);
+    if (!_buckets) {
+        _bucket_count = DEFAULT_BUCKET_COUNT;
+        _buckets = new Node*[_bucket_count]{};
+        _size = 0;
+    }
+
+    size_type index = Hash{}(key) % _bucket_count;
+    Node* node = _buckets[index];
+
+    while (node) {
+        if (KeyEqual{}(node->value().first, key)) {
+            return node->value().second;
+        }
+        node = node->next();
+    }
+
+    Node* new_node = new Node(value_type(key, T{}));
+    new_node->set_next(_buckets[index]);
+    _buckets[index] = new_node;
+    _size = _size + 1;
+
+    return new_node->value().second;
 }
 
 template <typename Key, typename T>
 T& MyUM<Key, T>::operator[](Key&& key) {
-    // at 쓰면 되는거 아니냐 key 를 옮길게 필요한가
-    return at(key);
+    if (!_buckets) {
+        _bucket_count = DEFAULT_BUCKET_COUNT;
+        _buckets = new Node*[_bucket_count]{};
+        _size = 0;
+    }
+
+    size_type index = Hash{}(key) % _bucket_count;
+    Node* node = _buckets[index];
+
+    while (node) {
+        if (KeyEqual{}(node->value().first, key)) {
+            return node->value().second;
+        }
+        node = node->next();
+    }
+
+    Node* new_node = new Node(value_type(std::move(key), T{}));
+    new_node->set_next(_buckets[index]);
+    _buckets[index] = new_node;
+    _size = _size + 1;
+
+    return new_node->value().second;
 }
 
 template <typename Key, typename T>
