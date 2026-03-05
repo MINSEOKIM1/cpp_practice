@@ -1,6 +1,7 @@
 #include <cstddef>
 #include <functional>
 #include <utility>
+#include <stdexcept>
 
 constexpr std::size_t DEFAULT_BUCKET_COUNT = 1893;
 
@@ -220,10 +221,39 @@ bool MyUM<Key, T>::insert(const value_type& value) {
     // bucket 이 있냐?
     // bucket 인덱스 계산
     if (!_buckets) {
-        
+        _bucket_count = DEFAULT_BUCKET_COUNT;
+        _buckets = new Node*[_bucket_count]{};
+        _size = 0;
     }
 
-    size_type index = Hash{}(value.first) & _bucket_count;
+    if (_bucket_count == 0) return false;
+    size_type index = Hash{}(value.first) % _bucket_count;
+
+    Node* bucket = _buckets[index];
+
+    if (bucket) {
+        Node* node = bucket;
+
+        while (node) {
+            if (KeyEqual{}(node->value().first, value.first)) {
+                return false;
+            }
+            node = node->next();
+        }
+
+        Node* new_node = new Node(value);
+        new_node->set_next(bucket);
+        _buckets[index] = new_node;
+        _size = _size + 1;
+
+        return true;
+    } else {
+        Node* new_node = new Node(value);
+        _buckets[index] = new_node;
+        _size = _size + 1;
+
+        return true;
+    }
 
     // 해당 버킷에 포인터 있음?
         // 있으면 순회하고 KeyEqual{}(node->value().first, value.first()) 조건 확인 후 같으면 덮어씌우기
@@ -239,7 +269,40 @@ template <typename Key, typename T>
 bool MyUM<Key, T>::insert(value_type&& value) {
     // bucket 이 있냐?
     // bucket 인덱스 계산
-    size_type index = Hash{}(value.first) & _bucket_count;
+    if (!_buckets) {
+        _bucket_count = DEFAULT_BUCKET_COUNT;
+        _buckets = new Node*[_bucket_count]{};
+        _size = 0;
+    }
+
+    if (_bucket_count == 0) return false;
+    size_type index = Hash{}(value.first) % _bucket_count;
+
+    Node* bucket = _buckets[index];
+
+    if (bucket) {
+        Node* node = bucket;
+
+        while (node) {
+            if (KeyEqual{}(node->value().first, value.first)) {
+                return false;
+            }
+            node = node->next();
+        }
+
+        Node* new_node = new Node(std::move(value));
+        new_node->set_next(bucket);
+        _buckets[index] = new_node;
+        _size = _size + 1;
+
+        return true;
+    } else {
+        Node* new_node = new Node(std::move(value));
+        _buckets[index] = new_node;
+        _size = _size + 1;
+
+        return true;
+    }
 
     // 해당 버킷에 포인터 있음?
         // 있으면 순회하고 KeyEqual{}(node->value().first, value.first()) 조건 확인 후 같으면 덮어씌우기
@@ -255,7 +318,37 @@ template <typename Key, typename T>
 typename MyUM<Key, T>::size_type MyUM<Key, T>::erase(const Key& key) {
     // bucket 이 있냐?
     // bucket 인덱스 계산
-    size_type index = Hash{}(value.first) & _bucket_count;
+    if (!_buckets) return 0;
+
+    if (_bucket_count == 0) return 0;
+    size_type index = Hash{}(key) % _bucket_count;
+
+    Node* bucket = _buckets[index];
+
+    if (bucket) {
+        Node* node = bucket;
+        Node* prev = bucket;
+
+        while (node) {
+            if (KeyEqual{}(node->value().first, key)) {
+                if (prev == bucket) {
+                    _buckets[index] = node->next();
+                } else {
+                    prev->set_next(node->next());
+                }
+
+                _size = _size - 1;
+                delete node;
+                return 1;
+            }
+            prev = node;
+            node = node->next();
+        }
+
+        return 0;
+    } else {
+        return 0;
+    }
 
     // 해당 버킷에 포인터 있음?
         // 있으면 순회하고 KeyEqual{}(node->value().first, value.first()) 조건 확인 후 같으면 노드 지우기
@@ -271,7 +364,27 @@ template <typename Key, typename T>
 const T& MyUM<Key, T>::at(const Key& key) const {
     // bucket 이 있냐?
     // bucket 인덱스 계산
-    size_type index = Hash{}(value.first) & _bucket_count;
+    if (!_buckets) throw std::out_of_range("MyUM::at");
+
+    if (_bucket_count == 0) throw std::out_of_range("MyUM::at");
+    size_type index = Hash{}(key) % _bucket_count;
+
+    const Node* bucket = _buckets[index];
+
+    if (bucket) {
+        const Node* node = bucket;
+
+        while (node) {
+            if (KeyEqual{}(node->value().first, key)) {
+                return node->value().second;
+            }
+            node = node->next();
+        }
+
+        throw std::out_of_range("MyUM::at");
+    } else {
+        throw std::out_of_range("MyUM::at");
+    }
 
     // 해당 버킷에 포인터 있음?
         // 있으면 순회하고 KeyEqual{}(node->value().first, value.first()) 조건 확인 후 같으면 return;
@@ -283,18 +396,40 @@ const T& MyUM<Key, T>::at(const Key& key) const {
 template <typename Key, typename T>
 T& MyUM<Key, T>::operator[](const Key& key) {
     // at 쓰기;
+    return at(key);
 }
 
 template <typename Key, typename T>
 T& MyUM<Key, T>::operator[](Key&& key) {
     // at 쓰면 되는거 아니냐 key 를 옮길게 필요한가
+    return at(key);
 }
 
 template <typename Key, typename T>
 bool MyUM<Key, T>::contains(const Key& key) const {
     // bucket 이 있냐?
     // bucket 인덱스 계산
-    size_type index = Hash{}(value.first) & _bucket_count;
+    if (!_buckets) return false;
+
+    if (_bucket_count == 0) return false;
+    size_type index = Hash{}(key) % _bucket_count;
+
+    Node* bucket = _buckets[index];
+
+    if (bucket) {
+        Node* node = bucket;
+
+        while (node) {
+            if (KeyEqual{}(node->value().first, key)) {
+                return true;
+            }
+            node = node->next();
+        }
+
+        return false;
+    } else {
+        return false;
+    }
 
     // 해당 버킷에 포인터 있음?
         // 있으면 순회하고 KeyEqual{}(node->value().first, value.first()) 조건 확인 후 같으면 return true;
