@@ -31,7 +31,83 @@ void googoodan(int n, bool detach) {
     }
 }
 
+
+
+void* client_worker(void* args) {
+    Character* my_character = *((Character **)args);
+
+    // characters 배열 내의 index 로 character 의 index 가 되어있음을 가정함.
+    // 이게 아니라면 큰일;;
+    Character** characters = ((Character **)args - my_character->get_index());
+
+
+    random_device rd;
+    mt19937 gen(rd());
+
+    uniform_int_distribution<int> dis(0, 99);
+    uniform_int_distribution<int> dmg_dis(1, 15);
+    
+    int random = -1;
+    // 데드락 주의 :
+        // 서로 공격 시?
+        // A -> B, B -> C, C -> A 일 때라면
+        // 히트 중에는 cond_wait?
+    
+    pthread_mutex_lock(&my_character->lock);
+
+    // 죽었으면 나가기
+    if (!my_character->isAlive()) {
+        pthread_mutex_unlock(&my_character->lock);
+        return nullptr;
+    }
+
+    pthread_mutex_unlock(&my_character->lock);
+
+    while (true) {
+        do {
+            random = dis(gen);
+        } while (random == my_character->get_index());
+        Character* target = *(characters + random);
+
+        // 순서 지키기 (락 과정)
+        if (random < my_character->get_index()) {
+            pthread_mutex_lock(&target->lock);
+            pthread_mutex_lock(&my_character->lock);
+        } else {
+            pthread_mutex_lock(&my_character->lock);
+            pthread_mutex_lock(&target->lock);
+        }
+
+        // 만약 내가 죽어있다면 그냥 나가기
+        if (!my_character->isAlive()) {
+            pthread_mutex_unlock(&my_character->lock);
+            pthread_mutex_unlock(&target->lock);
+            return nullptr;
+        }
+
+        // 만약 적이 죽어있다면 다시 돌리기
+        if (!target->isAlive()) {
+            pthread_mutex_unlock(&my_character->lock);
+            pthread_mutex_unlock(&target->lock);
+            continue;
+        }
+
+        // 둘 다 살아있다면 때려버리기
+        my_character->myskill(*target, dmg_dis(gen));
+
+        pthread_mutex_unlock(&my_character->lock);
+        pthread_mutex_unlock(&target->lock);
+        break;      
+    }
+
+    return nullptr;
+}
+
 int main() {
+    printf("==================\n");
+    printf("Quest 1-2. multiplications with multi-threading\n");
+    printf("==================\n");
+
     printf("==================\n");
     printf("NON-DETACH VERSION\n");
     printf("==================\n");
@@ -43,7 +119,7 @@ int main() {
     googoodan(5, true);
 
     printf("==================\n");
-    printf("My Characters\n");
+    printf("Quest 1-3. My Characters\n");
     printf("==================\n");
 
     MyVector<Character*> characters;
@@ -75,5 +151,37 @@ int main() {
     // 고유 스킬 사용시키기
     for (int i = 0; i < 100; i++) {
         characters[i]->myskill();
+    }
+
+    printf("==================\n");
+    printf("Quest 1-4. Turn-based battle system with multi-threading\n");
+    printf("==================\n");
+
+    int turn = 1;
+    pthread_t battle_threads[100];
+    while(true) {
+        printf("==================\n");
+        printf("turn %d start!\n", turn);
+        printf("==================\n");
+
+        for (int i = 0; i < 100; i++) {
+            pthread_create(&battle_threads[i], nullptr, client_worker, (void*)(&characters[i]));
+        }
+
+        for (int i = 0; i < 100; i++) {
+            pthread_join(battle_threads[i], nullptr);
+        }
+
+        int alive = 0;
+        for (int i = 0; i < 100; i++) {
+            if (characters[i]->isAlive()) {
+                alive = alive + 1;
+                printf("%s alive!\n", characters[i]->get_name().c_str());
+            }
+        }
+
+        turn++;
+
+        if (alive <= 1) break;
     }
 }
