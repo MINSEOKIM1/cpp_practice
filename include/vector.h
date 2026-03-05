@@ -611,8 +611,8 @@ T* MyVector<T>::insert(T* pos, std::size_t count, const T& value) {
     // [pos, end) 한 칸 뒤로 전부 다 옮기기 
     // pos 에 value 복사 생성
     // _size 업데이트, _end 업데이트
-    if (!is_allocated()) return;
-    if (pos < _array || pos > _end) return;
+    if (!is_allocated()) throw std::out_of_range("MyVector<T>::resize");
+    if (pos < _array || pos > _end) throw std::out_of_range("MyVector<T>::resize");
 
     std::size_t pos_t = pos - _array;
 
